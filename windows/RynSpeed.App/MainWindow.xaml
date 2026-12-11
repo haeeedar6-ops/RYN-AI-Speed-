@@ -1,6 +1,7 @@
 <Window x:Class="RynSpeed.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:RynSpeed.App"
         Title="RYN-AI-Speed v1.0"
         Icon="ryn.ico"
         Height="640"
@@ -59,7 +60,57 @@
                       Unchecked="AutoManagerToggle_Changed" />
         </DockPanel>
 
-        <TabControl Grid.Row="1" Background="{StaticResource RynSurfaceBrush}" BorderBrush="#1F2937">
+        <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <ListBox x:Name="NavList"
+                 Grid.Column="0"
+                 Margin="0,0,10,0"
+                 Background="{StaticResource RynSurfaceBrush}"
+                 BorderBrush="#1F2937"
+                 SelectedIndex="0">
+            <ListBoxItem x:Name="NavHome" Content="⚡ الرئيسية" />
+            <ListBoxItem x:Name="NavDownloads" Content="⬇ مدير التنزيلات" />
+            <ListBoxItem x:Name="NavNetwork" Content="📶 تحسين الإنترنت" />
+            <ListBoxItem x:Name="NavVpn" Content="🛡 VPN" />
+            <ListBoxItem x:Name="NavChat" Content="✦ المساعد الذكي" />
+            <ListBoxItem x:Name="NavSettings" Content="⚙ الإعدادات" />
+        </ListBox>
+        <TabControl x:Name="MainTabs" Grid.Column="1" Background="{StaticResource RynSurfaceBrush}" BorderBrush="#1F2937">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                        <ContentPresenter ContentSource="SelectedContent" />
+                    </Border>
+                </ControlTemplate>
+            </TabControl.Template>
+            <TabItem Header="home">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource RynBackgroundBrush}">
+                    <StackPanel Margin="16">
+                        <TextBlock x:Name="HomeTagline" Foreground="{StaticResource RynTextMutedBrush}" Margin="0,0,0,10" />
+                        <Border Background="{StaticResource RynSurfaceBrush}" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="16" Padding="12">
+                            <StackPanel>
+                                <local:WorldMapControl x:Name="HomeMap" Height="250" />
+                                <TextBlock x:Name="HomeMapCaption" Foreground="{StaticResource RynTextMutedBrush}" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <UniformGrid Columns="3" Margin="0,12,0,0">
+                            <Border Background="{StaticResource RynSurfaceBrush}" CornerRadius="12" Padding="14" Margin="0,0,8,0">
+                                <TextBlock x:Name="HomeStatDownloads" Foreground="{StaticResource RynTextPrimaryBrush}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            </Border>
+                            <Border Background="{StaticResource RynSurfaceBrush}" CornerRadius="12" Padding="14" Margin="4,0">
+                                <TextBlock x:Name="HomeStatPing" Foreground="{StaticResource RynTextPrimaryBrush}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            </Border>
+                            <Border Background="{StaticResource RynSurfaceBrush}" CornerRadius="12" Padding="14" Margin="8,0,0,0">
+                                <TextBlock x:Name="HomeStatVpn" Foreground="{StaticResource RynTextPrimaryBrush}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            </Border>
+                        </UniformGrid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <TabItem Header="⬇ مدير التنزيلات">
                 <Grid Background="{StaticResource RynBackgroundBrush}">
                     <Grid.RowDefinitions>
@@ -95,12 +146,12 @@
                                      KeyDown="DownloadUrlBox_KeyDown" />
                         </DockPanel>
                         <WrapPanel>
-                            <Button Style="{StaticResource ToolButton}" Content="⏸ إيقاف" Click="PauseBtn_Click" />
-                            <Button Style="{StaticResource ToolButton}" Content="▶ استئناف" Click="ResumeBtn_Click" />
-                            <Button Style="{StaticResource ToolButton}" Content="⏹ إلغاء" Click="CancelBtn_Click" />
-                            <Button Style="{StaticResource ToolButton}" Content="🗑 حذف" Click="RemoveBtn_Click" />
-                            <Button Style="{StaticResource ToolButton}" Content="📂 فتح المجلد" Click="OpenFolderBtn_Click" />
-                            <TextBlock Text="حد السرعة:" VerticalAlignment="Center" Margin="14,0,6,0" Foreground="{StaticResource RynTextMutedBrush}" />
+                            <Button x:Name="PauseButton" Style="{StaticResource ToolButton}" Content="⏸ إيقاف" Click="PauseBtn_Click" />
+                            <Button x:Name="ResumeButton" Style="{StaticResource ToolButton}" Content="▶ استئناف" Click="ResumeBtn_Click" />
+                            <Button x:Name="CancelButton" Style="{StaticResource ToolButton}" Content="⏹ إلغاء" Click="CancelBtn_Click" />
+                            <Button x:Name="RemoveButton" Style="{StaticResource ToolButton}" Content="🗑 حذف" Click="RemoveBtn_Click" />
+                            <Button x:Name="OpenFolderButton" Style="{StaticResource ToolButton}" Content="📂 فتح المجلد" Click="OpenFolderBtn_Click" />
+                            <TextBlock x:Name="SpeedLabel" Text="حد السرعة:" VerticalAlignment="Center" Margin="14,0,6,0" Foreground="{StaticResource RynTextMutedBrush}" />
                             <ComboBox x:Name="SpeedLimitCombo" Width="120" SelectedIndex="0">
                                 <ComboBoxItem Content="بدون حد" />
                                 <ComboBoxItem Content="512 KB/s" />
@@ -274,6 +325,19 @@
                     </DockPanel>
                 </Grid>
             </TabItem>
+
+            <TabItem Header="settings">
+                <StackPanel Margin="16" Background="{StaticResource RynBackgroundBrush}">
+                    <TextBlock x:Name="SettingsTitle" FontSize="20" FontWeight="Bold" Foreground="{StaticResource RynEmeraldBrush}" Margin="0,0,0,12" />
+                    <TextBlock x:Name="SettingsLanguageLabel" Foreground="{StaticResource RynTextPrimaryBrush}" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="LangArabicBtn" Content="العربية" Tag="ar" Style="{StaticResource ToolButton}" Click="LangBtn_Click" Width="120" />
+                        <Button x:Name="LangEnglishBtn" Content="English" Tag="en" Style="{StaticResource ToolButton}" Click="LangBtn_Click" Width="120" />
+                    </StackPanel>
+                    <TextBlock x:Name="SettingsAbout" Foreground="{StaticResource RynTextMutedBrush}" Margin="0,16,0,0" />
+                </StackPanel>
+            </TabItem>
         </TabControl>
+        </Grid>
     </Grid>
 </Window>

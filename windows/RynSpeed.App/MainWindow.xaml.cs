@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Loc.Arabic = SettingsStore.LoadArabic();
         var dlDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "Downloads",
@@ -46,8 +47,81 @@ public partial class MainWindow : Window
         Activated += Window_Activated;
         _uiTimer.Tick += (_, _) => RefreshRows();
         _uiTimer.Start();
+        NavList.SelectionChanged += (_, _) =>
+        {
+            if (NavList.SelectedIndex >= 0) MainTabs.SelectedIndex = NavList.SelectedIndex;
+        };
+        AiChatList.Items.Add(Loc.T(
+            "RYN AI: أهلاً بك! اكتب «افحص الإنترنت» أو «ليش التنزيل بطيء؟» للتشخيص المحلي الفوري.",
+            "RYN AI: Welcome! Type \"check my internet\" or \"why is my download slow?\" for an instant local diagnosis."));
+        ApplyLanguage();
+    }
+
+    private static readonly Dictionary<string, (string Ar, string En)> CategoryLabels = new()
+    {
+        ["ALL"] = ("📁 الكل", "📁 All"),
+        ["ACTIVE"] = ("⬇ قيد التنزيل", "⬇ Active"),
+        ["DONE"] = ("✅ مكتمل", "✅ Completed"),
+        ["STOPPED"] = ("⏸ متوقف / فاشل", "⏸ Stopped / failed"),
+        ["VIDEO"] = ("🎬 فيديو", "🎬 Video"),
+        ["AUDIO"] = ("🎵 صوت", "🎵 Audio"),
+        ["IMAGES"] = ("🖼 صور", "🖼 Images"),
+        ["ARCHIVES"] = ("🗜 أرشيف", "🗜 Archives"),
+        ["SOFTWARE"] = ("💿 برامج", "💿 Software"),
+        ["DOCUMENTS"] = ("📄 مستندات", "📄 Documents"),
+        ["OTHER"] = ("📦 أخرى", "📦 Other")
+    };
+
+    private void ApplyLanguage()
+    {
+        FlowDirection = Loc.Arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+        NavHome.Content = Loc.T("⚡ الرئيسية", "⚡ Home");
+        NavDownloads.Content = Loc.T("⬇ مدير التنزيلات", "⬇ Download Manager");
+        NavNetwork.Content = Loc.T("📶 تحسين الإنترنت", "📶 Network Optimizer");
+        NavVpn.Content = "🛡 VPN";
+        NavChat.Content = Loc.T("✦ المساعد الذكي", "✦ Smart assistant");
+        NavSettings.Content = Loc.T("⚙ الإعدادات", "⚙ Settings");
+
+        HomeTagline.Text = Loc.T("تنزيل أسرع، اتصال أذكى، حماية أقوى", "Faster downloads, smarter connection, stronger protection");
+        HomeMapCaption.Text = Loc.T("خريطة السيرفرات (لا توجد سيرفرات VPN بعد)", "Server map (no VPN servers yet)");
+        AutoManagerToggle.Content = Loc.T("المدير التلقائي الذكي (AI Auto)", "Smart auto manager (AI Auto)");
+
+        PauseButton.Content = Loc.T("⏸ إيقاف", "⏸ Pause");
+        ResumeButton.Content = Loc.T("▶ استئناف", "▶ Resume");
+        CancelButton.Content = Loc.T("⏹ إلغاء", "⏹ Cancel");
+        RemoveButton.Content = Loc.T("🗑 حذف", "🗑 Remove");
+        OpenFolderButton.Content = Loc.T("📂 فتح المجلد", "📂 Open folder");
+        AddBtn.Content = Loc.T("＋ إضافة", "＋ Add");
+        SpeedLabel.Text = Loc.T("حد السرعة:", "Speed limit:");
+        if (SpeedLimitCombo.Items[0] is ComboBoxItem noLimit) noLimit.Content = Loc.T("بدون حد", "No limit");
+
+        foreach (var item in CategoryList.Items.OfType<ListBoxItem>())
+        {
+            if (item.Tag is string tag && CategoryLabels.TryGetValue(tag, out var label))
+                item.Content = Loc.Arabic ? label.Ar : label.En;
+        }
+
+        string[] headers = Loc.Arabic
+            ? ["الاسم", "الحجم", "التقدم", "السرعة", "المتبقي", "الحالة"]
+            : ["Name", "Size", "Progress", "Speed", "Remaining", "Status"];
+        for (var i = 0; i < headers.Length && i < DownloadsGrid.Columns.Count; i++)
+            DownloadsGrid.Columns[i].Header = headers[i];
+
+        SettingsTitle.Text = Loc.T("الإعدادات", "Settings");
+        SettingsLanguageLabel.Text = Loc.T("اللغة", "Language");
+        SettingsAbout.Text = Loc.T("RYN-AI-Speed • نسخة Windows", "RYN-AI-Speed • Windows edition");
         RefreshRows();
-        AiChatList.Items.Add("RYN AI: أهلاً بك! اكتب «افحص الإنترنت» أو «ليش التنزيل بطيء؟» للتشخيص المحلي الفوري.");
+    }
+
+    private void LangBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string code })
+        {
+            Loc.Arabic = code == "ar";
+            SettingsStore.Save(Loc.Arabic);
+            ApplyLanguage();
+        }
     }
 
     private void AutoManagerToggle_Changed(object sender, RoutedEventArgs e)
@@ -57,8 +131,8 @@ public partial class MainWindow : Window
         if (StatusBannerText is not null)
         {
             StatusBannerText.Text = enabled
-                ? "المدير التلقائي الذكي مفعّل"
-                : "تم إيقاف المدير التلقائي الذكي فوراً (Master Switch OFF)";
+                ? Loc.T("المدير التلقائي الذكي مفعّل", "Smart auto manager enabled")
+                : Loc.T("تم إيقاف المدير التلقائي الذكي فوراً (Master Switch OFF)", "Smart auto manager stopped immediately (master switch OFF)");
         }
     }
 
@@ -75,13 +149,13 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(url) || url == "https://") return;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
-            StatusBannerText.Text = "الرابط غير صالح (يجب أن يبدأ بـ http أو https)";
+            StatusBannerText.Text = Loc.T("الرابط غير صالح (يجب أن يبدأ بـ http أو https)", "Invalid link (must start with http or https)");
             return;
         }
 
         _downloads.Add(url, speedLimitBps: 0L);
         DownloadUrlBox.Text = "https://";
-        StatusBannerText.Text = "تمت إضافة التنزيل";
+        StatusBannerText.Text = Loc.T("تمت إضافة التنزيل", "Download added");
         RefreshRows();
     }
 
@@ -109,8 +183,8 @@ public partial class MainWindow : Window
         if (row.RawStatus == "COMPLETED")
         {
             var answer = MessageBox.Show(
-                "حذف الملف من القرص أيضاً؟\n(نعم = احذف الملف، لا = احذفه من القائمة فقط)",
-                "حذف",
+                Loc.T("حذف الملف من القرص أيضاً؟\n(نعم = احذف الملف، لا = احذفه من القائمة فقط)", "Delete the file from disk too?\n(Yes = delete the file, No = remove from the list only)"),
+                Loc.T("حذف", "Delete"),
                 MessageBoxButton.YesNoCancel,
                 MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) return;
@@ -149,7 +223,7 @@ public partial class MainWindow : Window
             {
                 _lastClipboardUrl = text;
                 DownloadUrlBox.Text = text;
-                StatusBannerText.Text = "تم التقاط رابط من الحافظة. اضغط إضافة";
+                StatusBannerText.Text = Loc.T("تم التقاط رابط من الحافظة. اضغط إضافة", "Link picked up from the clipboard. Press Add");
             }
         }
         catch (System.Runtime.InteropServices.ExternalException)
@@ -194,8 +268,16 @@ public partial class MainWindow : Window
         var done = jobs.Count(j => j.Status == "COMPLETED");
         var totalSpeed = _rows.Sum(r => r.SpeedBps);
         DownloadsStatusText.Text = jobs.Count == 0
-            ? "لا توجد تنزيلات بعد. الصق رابطاً واضغط إضافة."
-            : $"{active} قيد التنزيل  •  {done} مكتمل  •  السرعة الكلية: {Fmt.Bytes(totalSpeed)}/s";
+            ? Loc.T("لا توجد تنزيلات بعد. الصق رابطاً واضغط إضافة.", "No downloads yet. Paste a link and press Add.")
+            : Loc.Arabic
+                ? $"{active} قيد التنزيل  •  {done} مكتمل  •  السرعة الكلية: {Fmt.Bytes(totalSpeed)}/s"
+                : $"{active} downloading  •  {done} completed  •  Total speed: {Fmt.Bytes(totalSpeed)}/s";
+
+        HomeStatDownloads.Text = Loc.T($"{jobs.Count} تنزيل", $"{jobs.Count} downloads");
+        HomeStatPing.Text = _lastLatency is { } latency
+            ? $"Ping {latency.AvgPingMs:F0} ms • {latency.PacketLossPct:F0}%"
+            : Loc.T("لا يوجد فحص بعد", "No network test yet");
+        HomeStatVpn.Text = Loc.T("VPN: غير متصل", "VPN: not connected");
     }
 
     private async void RunNetTestBtn_Click(object sender, RoutedEventArgs e)

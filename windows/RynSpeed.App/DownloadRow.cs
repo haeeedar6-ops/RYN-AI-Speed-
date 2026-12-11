@@ -78,12 +78,14 @@ public sealed class DownloadRow(string id) : INotifyPropertyChanged
 
         StatusText = job.Status switch
         {
-            "QUEUED" => "في الانتظار",
-            "DOWNLOADING" => "جاري التنزيل",
-            "PAUSED" => "متوقف مؤقتاً",
-            "COMPLETED" => "مكتمل",
-            "FAILED" => string.IsNullOrWhiteSpace(job.LastError) ? "فشل" : "فشل: " + job.LastError,
-            "CANCELED" => "ملغي",
+            "QUEUED" => Loc.T("في الانتظار", "Queued"),
+            "DOWNLOADING" => Loc.T("جاري التنزيل", "Downloading"),
+            "PAUSED" => Loc.T("متوقف مؤقتاً", "Paused"),
+            "COMPLETED" => Loc.T("مكتمل", "Completed"),
+            "FAILED" => string.IsNullOrWhiteSpace(job.LastError)
+                ? Loc.T("فشل", "Failed")
+                : Loc.T("فشل: ", "Failed: ") + job.LastError,
+            "CANCELED" => Loc.T("ملغي", "Canceled"),
             _ => job.Status
         };
 

@@ -20,7 +20,10 @@ RYN-AI-Speed is a modular, security-first internet management platform uniting s
 
 ---
 
-## Current Status: Phase P0 Complete (Architecture, Contracts & Threat Model)
+## Current Status
+See **docs/PLAN_V2_STATUS.md** for the verified achievement map. P0 (audit) is done; parts of P2/P5/P6 are implemented and still need device testing.
+
+### Original P0 foundation (Architecture, Contracts & Threat Model)
 
 This repository package contains the complete, validated **Phase P0** engineering foundation:
 
