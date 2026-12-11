@@ -96,6 +96,9 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE id = :id LIMIT 1")
     suspend fun getDownload(id: String): DownloadEntity?
 
+    @Query("DELETE FROM downloads WHERE id = :id")
+    suspend fun deleteDownload(id: String)
+
     @Query("DELETE FROM download_segments WHERE download_id = :downloadId")
     suspend fun deleteSegments(downloadId: String)
 

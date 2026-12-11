@@ -68,7 +68,9 @@ class RynDownloadEngine(
     private val downloadDao: DownloadDao,
     private val eventBus: ModuleEventBus,
     private val rootDownloadDir: File,
-    private val allowLocalNetwork: Boolean = false
+    private val allowLocalNetwork: Boolean = false,
+    /** Called once after a download finished (e.g. to publish it into the public Downloads folder). */
+    private val onCompleted: (suspend (DownloadEntity) -> DownloadEntity)? = null
 ) {
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -396,7 +398,14 @@ class RynDownloadEngine(
                     updatedAt = Instant.now().toString()
                 )
                 downloadDao.upsertDownload(entity)
-                return entity
+                // The file is complete: a failing or interrupted publish step must never turn it into a failure.
+                return try {
+                    onCompleted?.invoke(entity) ?: entity
+                } catch (ce: CancellationException) {
+                    entity
+                } catch (e: Exception) {
+                    entity
+                }
             } catch (ce: CancellationException) {
                 val reason = stopRequests.remove(id)
                 withContext(NonCancellable) {

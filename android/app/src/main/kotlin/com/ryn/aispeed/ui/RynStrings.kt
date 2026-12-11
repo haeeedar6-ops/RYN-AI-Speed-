@@ -109,6 +109,24 @@ interface RynStrings {
     val chatModelLabel: String
     val promptLanguage: String
 
+    // downloads screen
+    val dlUrlPlaceholder: String
+    val dlAdd: String
+    val dlPause: String
+    val dlResume: String
+    val dlCancel: String
+    val dlOpen: String
+    val dlRemove: String
+    val dlDeleteFile: String
+    val dlEmpty: String
+    val dlSavedPublic: String
+    val dlOpenFailed: String
+    val dlOpenPrivate: String
+    fun dlStatus(status: String): String
+    fun dlConnections(n: Int): String
+    fun dlSizeProgress(done: String, total: String): String
+    fun dlSpeedEta(speed: String, eta: String): String
+
     // notifications
     val notifChannelName: String
     fun notifProgress(count: Int, percent: Int): String
@@ -216,6 +234,30 @@ object ArabicStrings : RynStrings {
     override val chatKeyLabel = "Gemini API key"
     override val chatModelLabel = "النموذج"
     override val promptLanguage = "العربية البسيطة"
+    override val dlUrlPlaceholder = "الصق رابط التنزيل https://..."
+    override val dlAdd = "تنزيل"
+    override val dlPause = "إيقاف مؤقت"
+    override val dlResume = "استئناف"
+    override val dlCancel = "إلغاء"
+    override val dlOpen = "فتح"
+    override val dlRemove = "إزالة من القائمة"
+    override val dlDeleteFile = "حذف الملف"
+    override val dlEmpty = "لا توجد تنزيلات بعد. الصق رابطاً بالأعلى."
+    override val dlSavedPublic = "محفوظ في: التنزيلات ← RYN-AI-Speed"
+    override val dlOpenFailed = "لا يوجد تطبيق يفتح هذا الملف"
+    override val dlOpenPrivate = "الملف داخل مجلد التطبيق الخاص ولا يمكن فتحه من هنا"
+    override fun dlStatus(status: String) = when (status) {
+        "QUEUED" -> "في الانتظار"
+        "DOWNLOADING" -> "جاري التنزيل"
+        "PAUSED" -> "متوقف مؤقتاً"
+        "COMPLETED" -> "مكتمل"
+        "FAILED" -> "فشل"
+        "CANCELED" -> "ملغي"
+        else -> status
+    }
+    override fun dlConnections(n: Int) = "$n اتصال"
+    override fun dlSizeProgress(done: String, total: String) = "$done من $total"
+    override fun dlSpeedEta(speed: String, eta: String) = "السرعة $speed • المتبقي $eta"
     override val notifChannelName = "التنزيلات الجارية"
     override fun notifProgress(count: Int, percent: Int) = "$count تنزيل جاري • $percent%"
     override val browserPlaceholder = "ابحث أو اكتب عنوان موقع"
@@ -318,6 +360,30 @@ object EnglishStrings : RynStrings {
     override val chatKeyLabel = "Gemini API key"
     override val chatModelLabel = "Model"
     override val promptLanguage = "English"
+    override val dlUrlPlaceholder = "Paste a download link https://..."
+    override val dlAdd = "Download"
+    override val dlPause = "Pause"
+    override val dlResume = "Resume"
+    override val dlCancel = "Cancel"
+    override val dlOpen = "Open"
+    override val dlRemove = "Remove from list"
+    override val dlDeleteFile = "Delete file"
+    override val dlEmpty = "No downloads yet. Paste a link above."
+    override val dlSavedPublic = "Saved in: Downloads → RYN-AI-Speed"
+    override val dlOpenFailed = "No app can open this file"
+    override val dlOpenPrivate = "The file is inside the app's private folder and cannot be opened from here"
+    override fun dlStatus(status: String) = when (status) {
+        "QUEUED" -> "Queued"
+        "DOWNLOADING" -> "Downloading"
+        "PAUSED" -> "Paused"
+        "COMPLETED" -> "Completed"
+        "FAILED" -> "Failed"
+        "CANCELED" -> "Canceled"
+        else -> status
+    }
+    override fun dlConnections(n: Int) = "$n connection(s)"
+    override fun dlSizeProgress(done: String, total: String) = "$done of $total"
+    override fun dlSpeedEta(speed: String, eta: String) = "Speed $speed • Remaining $eta"
     override val notifChannelName = "Active downloads"
     override fun notifProgress(count: Int, percent: Int) = "$count active download(s) • $percent%"
     override val browserPlaceholder = "Search or type a website address"

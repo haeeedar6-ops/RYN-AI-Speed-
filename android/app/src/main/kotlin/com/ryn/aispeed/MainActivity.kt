@@ -62,6 +62,11 @@ import com.ryn.aispeed.feature.network.RynNetworkOptimizer
 import com.ryn.aispeed.ui.RynBrowserScreen
 import com.ryn.aispeed.ui.RynChatScreen
 import com.ryn.aispeed.ui.VpnScreen
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.ryn.aispeed.ui.DownloadsScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
@@ -133,7 +138,7 @@ class MainActivity : ComponentActivity() {
         dlRoot.mkdirs()
         // One engine per PROCESS (not per Activity): rotating the screen must not create a second engine
         // that cannot see (or pause) the downloads already running.
-        downloadEngine = DownloadEngineHolder.get(downloadDao, eventBus, dlRoot)
+        downloadEngine = DownloadEngineHolder.get(downloadDao, eventBus, dlRoot, applicationContext)
         requestNotificationPermissionIfNeeded()
 
         handleIncomingShareIntent(intent)
@@ -304,7 +309,7 @@ private fun RynMainAppShell(
                         onGo = { current = it }
                     )
 
-                    Section.DOWNLOADS -> DownloadManagerScreen(
+                    Section.DOWNLOADS -> DownloadsScreen(
                         downloads = downloads,
                         onAddUrl = { url ->
                             scope.launch {
@@ -328,6 +333,24 @@ private fun RynMainAppShell(
                             scope.launch {
                                 downloadEngine.cancelDownload(id)
                                 statusBanner = str.bannerCanceled
+                            }
+                        },
+                        onOpen = { item ->
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW)
+                                    .setDataAndType(Uri.parse(item.savePath), item.mimeType ?: "*/*")
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                                appContext.startActivity(intent)
+                            } catch (e: Exception) {
+                                statusBanner = str.dlOpenFailed
+                            }
+                        },
+                        onRemove = { item, deleteFile ->
+                            scope.launch {
+                                if (deleteFile) {
+                                    withContext(Dispatchers.IO) { PublicStorage.delete(appContext, item.savePath) }
+                                }
+                                downloadDao.deleteDownload(item.id)
                             }
                         }
                     )
@@ -390,10 +413,27 @@ private object DownloadEngineHolder {
     @Volatile
     private var engine: RynDownloadEngine? = null
 
-    fun get(dao: DownloadDao, bus: ModuleEventBus, root: File): RynDownloadEngine =
+    fun get(dao: DownloadDao, bus: ModuleEventBus, root: File, context: Context): RynDownloadEngine =
         engine ?: synchronized(this) {
-            engine ?: RynDownloadEngine(downloadDao = dao, eventBus = bus, rootDownloadDir = root).also { engine = it }
+            engine ?: RynDownloadEngine(
+                downloadDao = dao,
+                eventBus = bus,
+                rootDownloadDir = root,
+                onCompleted = { entity -> publishCompleted(context.applicationContext, dao, entity) }
+            ).also { engine = it }
         }
+}
+
+/** Moves a finished file into the public Downloads folder so the user can actually see and open it. */
+private suspend fun publishCompleted(context: Context, dao: DownloadDao, entity: DownloadEntity): DownloadEntity {
+    val source = File(entity.savePath)
+    val published = withContext(Dispatchers.IO) {
+        PublicStorage.publishToDownloads(context, source, entity.fileName, entity.mimeType, entity.category)
+    } ?: return entity
+    withContext(Dispatchers.IO) { runCatching { source.delete() } }
+    val updated = entity.copy(savePath = published, tempPath = null, updatedAt = java.time.Instant.now().toString())
+    dao.upsertDownload(updated)
+    return updated
 }
 
 private fun describeDownloadResult(str: RynStrings, res: RynResult<DownloadEntity>): String = when (res) {
