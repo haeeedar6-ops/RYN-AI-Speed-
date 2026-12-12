@@ -62,6 +62,11 @@ interface RynStrings {
     val vpnPermissionDenied: String
     fun vpnCountries(n: Int): String
     val vpnAddServer: String
+    val vpnPasteConfig: String
+    val vpnPasteTitle: String
+    val vpnPasteNameLabel: String
+    val vpnPasteBodyLabel: String
+    val vpnPasteImport: String
     val vpnEmptyTitle: String
     val vpnEmptyBody: String
     fun vpnServersCount(n: Int): String
@@ -187,9 +192,14 @@ object ArabicStrings : RynStrings {
     override val vpnAddFirst = "أضف سيرفرات WireGuard أولاً (زر الإضافة بالأسفل)"
     override val vpnPermissionDenied = "تم رفض صلاحية VPN من النظام"
     override fun vpnCountries(n: Int) = "الدول ($n)"
-    override val vpnAddServer = "＋ إضافة سيرفر (.conf)"
+    override val vpnAddServer = "＋ إضافة (.conf / .zip)"
+    override val vpnPasteConfig = "📋 لصق إعداد"
+    override val vpnPasteTitle = "لصق إعداد WireGuard"
+    override val vpnPasteNameLabel = "اسم السيرفر (مثال: nl-ams-01)"
+    override val vpnPasteBodyLabel = "محتوى ملف .conf"
+    override val vpnPasteImport = "استيراد"
     override val vpnEmptyTitle = "لا توجد سيرفرات بعد"
-    override val vpnEmptyBody = "الـVPN يحتاج سيرفرات WireGuard حقيقية بعدة دول. خياراتك: (1) اشتراك بمزوّد يعطيك ملفات WireGuard مثل Mullvad، أو (2) سيرفرك الخاص. حمّل ملفات .conf ثم اضغط «إضافة سيرفر». سمِّ الملف بكود الدولة (us-nyc.conf أو se-sto.conf) ليظهر العلم والاسم."
+    override val vpnEmptyBody = "الـVPN يحتاج سيرفرات WireGuard حقيقية بعدة دول. خياراتك: (1) اشتراك بمزوّد يعطيك ملفات WireGuard مثل Mullvad، أو (2) سيرفرك الخاص. حمّل ملفات .conf (أو ملف .zip فيه عدة ملفات) ثم اضغط «إضافة». يمكنك أيضاً إنشاء سيرفراتك بسكربت scripts/vpn-server. سمِّ الملف بكود الدولة (us-nyc.conf أو se-sto.conf) ليظهر العلم والاسم."
     override fun vpnServersCount(n: Int) = "$n سيرفر"
     override val vpnConnect = "اتصال"
     override val vpnDelete = "حذف"
@@ -313,9 +323,14 @@ object EnglishStrings : RynStrings {
     override val vpnAddFirst = "Add WireGuard servers first (button below)"
     override val vpnPermissionDenied = "VPN permission was denied by the system"
     override fun vpnCountries(n: Int) = "Countries ($n)"
-    override val vpnAddServer = "＋ Add server (.conf)"
+    override val vpnAddServer = "＋ Add (.conf / .zip)"
+    override val vpnPasteConfig = "📋 Paste config"
+    override val vpnPasteTitle = "Paste a WireGuard config"
+    override val vpnPasteNameLabel = "Server name (e.g. nl-ams-01)"
+    override val vpnPasteBodyLabel = "Contents of the .conf file"
+    override val vpnPasteImport = "Import"
     override val vpnEmptyTitle = "No servers yet"
-    override val vpnEmptyBody = "A VPN needs real WireGuard servers in several countries. Options: (1) a provider that gives you WireGuard files, such as Mullvad, or (2) your own server. Download the .conf files and tap «Add server». Name each file with its country code (us-nyc.conf or se-sto.conf) to get the flag and name."
+    override val vpnEmptyBody = "A VPN needs real WireGuard servers in several countries. Options: (1) a provider that gives you WireGuard files, such as Mullvad, or (2) your own server. Download the .conf files (or one .zip with several) and tap «Add». You can also build your own servers with the scripts/vpn-server script. Name each file with its country code (us-nyc.conf or se-sto.conf) to get the flag and name."
     override fun vpnServersCount(n: Int) = "$n servers"
     override val vpnConnect = "Connect"
     override val vpnDelete = "Delete"

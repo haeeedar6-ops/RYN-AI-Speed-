@@ -30,6 +30,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,6 +58,54 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val MAX_CONFIG_BYTES = 20_000
+private const val MAX_ZIP_ENTRIES = 200
+
+private fun readLimited(input: java.io.InputStream, limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    var total = 0
+    while (true) {
+        val n = input.read(buffer)
+        if (n == -1) break
+        total += n
+        require(total <= limit) { "الملف كبير جداً ليكون إعداد WireGuard" }
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
+}
+
+/** One .conf file -> one entry; one .zip -> every .conf inside (zip entries are only read in memory, never extracted). */
+private fun readImportedFiles(context: Context, uri: Uri): List<Pair<String, String>> {
+    val name = context.contentResolver
+        .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        ?: "server"
+    val stream = context.contentResolver.openInputStream(uri)
+        ?: throw IllegalArgumentException("تعذّر قراءة الملف")
+    stream.use { input ->
+        if (!name.endsWith(".zip", ignoreCase = true)) {
+            return listOf(name to String(readLimited(input, MAX_CONFIG_BYTES), Charsets.UTF_8))
+        }
+        val result = mutableListOf<Pair<String, String>>()
+        java.util.zip.ZipInputStream(input).use { zip ->
+            var entry = zip.nextEntry
+            var seen = 0
+            while (entry != null && seen < MAX_ZIP_ENTRIES) {
+                seen++
+                if (!entry.isDirectory && entry.name.endsWith(".conf", ignoreCase = true)) {
+                    try {
+                        result.add(entry.name.substringAfterLast('/') to String(readLimited(zip, MAX_CONFIG_BYTES), Charsets.UTF_8))
+                    } catch (e: IllegalArgumentException) {
+                        // an oversized entry is skipped; the remaining servers are still imported
+                    }
+                }
+                entry = zip.nextEntry
+            }
+        }
+        require(result.isNotEmpty()) { "لا يوجد ملف .conf داخل الـzip" }
+        return result
+    }
+}
 
 private fun readImportedFile(context: Context, uri: Uri): Pair<String, String> {
     val name = context.contentResolver
@@ -96,15 +146,25 @@ fun VpnScreen() {
         }
     }
 
+    var showPaste by remember { mutableStateOf(false) }
+    var pasteName by remember { mutableStateOf("server") }
+    var pasteText by remember { mutableStateOf("") }
+
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         scope.launch {
             var imported = 0
             val errors = mutableListOf<String>()
             for (uri in uris) {
                 try {
-                    val (name, text) = withContext(Dispatchers.IO) { readImportedFile(context, uri) }
-                    stack.store.importConfig(name, text)
-                    imported++
+                    val files = withContext(Dispatchers.IO) { readImportedFiles(context, uri) }
+                    for ((name, text) in files) {
+                        try {
+                            stack.store.importConfig(name, text)
+                            imported++
+                        } catch (e: IllegalArgumentException) {
+                            errors.add("$name: ${e.message ?: "ملف غير صالح"}")
+                        }
+                    }
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (e: Exception) {
@@ -118,6 +178,43 @@ fun VpnScreen() {
                 else -> str.vpnImportPartial(imported, errors.size, errors.first())
             }
         }
+    }
+
+    if (showPaste) {
+        AlertDialog(
+            onDismissRequest = { showPaste = false },
+            title = { Text(str.vpnPasteTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = pasteName,
+                        onValueChange = { pasteName = it },
+                        label = { Text(str.vpnPasteNameLabel) },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = pasteText,
+                        onValueChange = { pasteText = it },
+                        label = { Text(str.vpnPasteBodyLabel) },
+                        minLines = 4,
+                        maxLines = 8
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    try {
+                        stack.store.importConfig(pasteName.ifBlank { "server" }, pasteText)
+                        profiles = stack.store.list()
+                        message = str.vpnImported(1)
+                        showPaste = false
+                    } catch (e: IllegalArgumentException) {
+                        message = str.vpnImportFailed(e.message ?: "?")
+                    }
+                }) { Text(str.vpnPasteImport) }
+            },
+            dismissButton = { TextButton(onClick = { showPaste = false }) { Text(str.cancel) } }
+        )
     }
 
     val countries = profiles.groupBy { it.countryCode }.toList().sortedBy { CountryCatalog.nameAr(it.first) }
@@ -221,8 +318,18 @@ fun VpnScreen() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(str.vpnCountries(countries.size), color = RynColors.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                OutlinedButton(onClick = { importLauncher.launch(arrayOf("*/*")) }) {
-                    Text(str.vpnAddServer, color = RynColors.Accent)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val clip = context.getSystemService(android.content.ClipboardManager::class.java)
+                                ?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty()
+                            pasteText = if (clip.contains("[Interface]")) clip else ""
+                            showPaste = true
+                        }
+                    ) { Text(str.vpnPasteConfig, color = RynColors.Accent) }
+                    OutlinedButton(onClick = { importLauncher.launch(arrayOf("*/*")) }) {
+                        Text(str.vpnAddServer, color = RynColors.Accent)
+                    }
                 }
             }
         }
