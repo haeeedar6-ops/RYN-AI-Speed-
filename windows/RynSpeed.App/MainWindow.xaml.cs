@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,6 +10,7 @@ using RynSpeed.AI;
 using RynSpeed.Core;
 using RynSpeed.Downloads;
 using RynSpeed.Network;
+using RynSpeed.VPN;
 
 namespace RynSpeed.App;
 
@@ -21,6 +23,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly string _downloadDir;
     private string _lastClipboardUrl = string.Empty;
+    private readonly VpnProfileStore _vpnStore = new();
+    private readonly VpnConnectionController _vpn;
     private readonly RynNetworkOptimizer _networkOptimizer = new();
     private readonly AiAutoManager _aiAutoManager = new(initialEnabled: true);
     private LatencyReport? _lastLatency;
@@ -42,6 +46,9 @@ public partial class MainWindow : Window
             "downloads.bin");
         _downloads = new DownloadManager(_downloadEngine, storePath);
         DownloadsGrid.ItemsSource = _rows;
+        _vpn = new VpnConnectionController(_vpnStore, new WindowsWireGuardService());
+        _vpn.Changed += () => Dispatcher.BeginInvoke(RefreshVpn);
+        _vpn.RestoreIfUp();
         SpeedLimitCombo.SelectionChanged += SpeedLimitCombo_Changed;
         CategoryList.SelectionChanged += (_, _) => RefreshRows();
         Activated += Window_Activated;
@@ -108,10 +115,199 @@ public partial class MainWindow : Window
         for (var i = 0; i < headers.Length && i < DownloadsGrid.Columns.Count; i++)
             DownloadsGrid.Columns[i].Header = headers[i];
 
+        VpnQuickBtn.Content = Loc.T("⚡ اتصال سريع (تلقائي)", "⚡ Quick Connect (auto)");
+        VpnConnectBtn.Content = Loc.T("اتصال بالمحدد", "Connect selected");
+        VpnDisconnectBtn.Content = Loc.T("قطع الاتصال", "Disconnect");
+        VpnImportBtn.Content = Loc.T("＋ إضافة (.conf / .zip)", "＋ Add (.conf / .zip)");
+        VpnDeleteBtn.Content = Loc.T("🗑 حذف المحدد", "🗑 Delete selected");
+        VpnHelpText.Text = Loc.T(
+            "يتطلب تثبيت «WireGuard for Windows» (wireguard.com/install) وموافقة المسؤول (UAC) عند كل اتصال. حمّل ملفات .conf من مزوّد VPN أو أنشئ سيرفراتك بسكربت scripts/vpn-server، وسمِّ كل ملف بكود الدولة (nl-ams-01.conf). قاطع الاتصال مفعّل تلقائياً عندما يكون AllowedIPs = 0.0.0.0/0, ::/0.",
+            "Requires «WireGuard for Windows» (wireguard.com/install) and administrator approval (UAC) on every connect. Get .conf files from a VPN provider or build your own servers with scripts/vpn-server, and name each file with its country code (nl-ams-01.conf). The kill switch is on automatically when AllowedIPs = 0.0.0.0/0, ::/0.");
+        RefreshVpn();
         SettingsTitle.Text = Loc.T("الإعدادات", "Settings");
         SettingsLanguageLabel.Text = Loc.T("اللغة", "Language");
         SettingsAbout.Text = Loc.T("RYN-AI-Speed • نسخة Windows", "RYN-AI-Speed • Windows edition");
         RefreshRows();
+    }
+
+    private string VpnFailureText() => _vpn.FailureCode switch
+    {
+        "NOT_INSTALLED" => Loc.T("«WireGuard for Windows» غير مثبّت. ثبّته من wireguard.com/install ثم أعد المحاولة.", "«WireGuard for Windows» is not installed. Install it from wireguard.com/install and try again."),
+        "ADMIN_DENIED" => Loc.T("تم رفض صلاحية المسؤول (UAC).", "Administrator permission (UAC) was denied."),
+        "NO_PROFILE_FILE" => Loc.T("ملف السيرفر غير موجود.", "The server file is missing."),
+        "TEST_FAILED" => Loc.T("النفق اشتغل لكن اختبار الاتصال فشل (السيرفر لا يرد).", "The tunnel started but the connection test failed (the server does not answer)."),
+        "NO_SERVERS" => Loc.T("أضف سيرفرات WireGuard أولاً.", "Add WireGuard servers first."),
+        "" => string.Empty,
+        _ => Loc.T("تعذّر الاتصال: ", "Connection failed: ") + _vpn.FailureDetail
+    };
+
+    private void RefreshVpn()
+    {
+        var profiles = _vpnStore.List();
+        var selectedId = (VpnServersList.SelectedItem as VpnServerRow)?.Info.Id;
+        var rows = profiles
+            .OrderBy(p => CountryCatalog.Name(p.CountryCode, true), StringComparer.Ordinal)
+            .Select(p => new VpnServerRow(p))
+            .ToList();
+        VpnServersList.ItemsSource = rows;
+        VpnServersList.SelectedItem = rows.FirstOrDefault(r => r.Info.Id == selectedId);
+
+        var busy = _vpn.Phase == VpnPhase.Connecting;
+        var connected = _vpn.Phase == VpnPhase.Connected;
+        VpnQuickBtn.IsEnabled = !busy && !connected;
+        VpnConnectBtn.IsEnabled = !busy;
+        VpnDisconnectBtn.IsEnabled = connected;
+
+        VpnWarnText.Text = string.Empty;
+        switch (_vpn.Phase)
+        {
+            case VpnPhase.Connected:
+                VpnTitleText.Text = Loc.T("محمي", "Protected");
+                VpnTitleText.Foreground = (System.Windows.Media.Brush)FindResource("RynEmeraldBrush");
+                var exitName = _vpn.ExitCountry is { } exit ? CountryCatalog.Name(exit, Loc.Arabic) : "—";
+                VpnSubText.Text = $"{_vpn.Current?.Name ?? "VPN"}  •  IP: {_vpn.Ip ?? "—"}  •  {Loc.T("الخروج من", "Exit")}: {exitName}  •  {_vpn.LatencyMs} ms";
+                if (_vpn.IpUnchanged)
+                    VpnWarnText.Text = Loc.T("عنوان IP لم يتغيّر، تحقق من AllowedIPs في ملف السيرفر.", "The IP did not change, check AllowedIPs in the server file.");
+                break;
+            case VpnPhase.Connecting:
+                VpnTitleText.Text = Loc.T("جاري الاتصال...", "Connecting...");
+                VpnTitleText.Foreground = System.Windows.Media.Brushes.Orange;
+                VpnSubText.Text = _vpn.Current?.Name ?? string.Empty;
+                break;
+            case VpnPhase.Failed:
+                VpnTitleText.Text = Loc.T("فشل الاتصال", "Connection failed");
+                VpnTitleText.Foreground = System.Windows.Media.Brushes.IndianRed;
+                VpnSubText.Text = VpnFailureText();
+                break;
+            default:
+                VpnTitleText.Text = Loc.T("غير محمي", "Not protected");
+                VpnTitleText.Foreground = System.Windows.Media.Brushes.IndianRed;
+                VpnSubText.Text = Loc.T("اتصالك مكشوف. أضف سيرفرات ثم اضغط اتصال سريع.", "Your connection is exposed. Add servers, then press Quick Connect.");
+                break;
+        }
+        if (!string.IsNullOrEmpty(_vpn.FailureCode) && _vpn.Phase != VpnPhase.Failed)
+            VpnMessageText.Text = VpnFailureText();
+
+        var markers = new List<(string Code, bool Active)>();
+        foreach (var code in profiles.Select(p => p.CountryCode).Distinct())
+            markers.Add((code, connected && _vpn.Current?.CountryCode == code));
+        HomeMap.Markers = markers;
+    }
+
+    private static bool EnsureWireGuardInstalled(out string message)
+    {
+        if (WindowsWireGuardService.FindWireGuardExe() is not null)
+        {
+            message = string.Empty;
+            return true;
+        }
+        message = Loc.T("«WireGuard for Windows» غير مثبّت. فتحت لك صفحة التحميل الرسمية.", "«WireGuard for Windows» is not installed. I opened the official download page.");
+        Process.Start(new ProcessStartInfo("https://www.wireguard.com/install/") { UseShellExecute = true });
+        return false;
+    }
+
+    private async void VpnQuickBtn_Click(object sender, RoutedEventArgs e)
+    {
+        VpnMessageText.Text = string.Empty;
+        if (!EnsureWireGuardInstalled(out var message))
+        {
+            VpnMessageText.Text = message;
+            return;
+        }
+        await _vpn.ConnectAutoAsync(_vpnStore.List(), CancellationToken.None);
+    }
+
+    private async void VpnConnectBtn_Click(object sender, RoutedEventArgs e)
+    {
+        VpnMessageText.Text = string.Empty;
+        if (VpnServersList.SelectedItem is not VpnServerRow row)
+        {
+            VpnMessageText.Text = Loc.T("اختر سيرفراً من القائمة أولاً.", "Select a server from the list first.");
+            return;
+        }
+        if (!EnsureWireGuardInstalled(out var message))
+        {
+            VpnMessageText.Text = message;
+            return;
+        }
+        await _vpn.ConnectAsync(row.Info, CancellationToken.None);
+    }
+
+    private async void VpnDisconnectBtn_Click(object sender, RoutedEventArgs e)
+    {
+        VpnMessageText.Text = string.Empty;
+        await _vpn.DisconnectAsync(CancellationToken.None);
+    }
+
+    private void VpnDeleteBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (VpnServersList.SelectedItem is VpnServerRow row)
+        {
+            _vpnStore.Delete(row.Info.Id);
+            RefreshVpn();
+        }
+    }
+
+    private void VpnImportBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Multiselect = true,
+            Filter = "WireGuard (*.conf;*.zip)|*.conf;*.zip|All files|*.*"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        var imported = 0;
+        var errors = new List<string>();
+        foreach (var path in dialog.FileNames)
+        {
+            try
+            {
+                foreach (var (name, text) in ReadVpnFiles(path))
+                {
+                    try
+                    {
+                        _vpnStore.Import(name, text);
+                        imported++;
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        errors.Add($"{name}: {ex.Message}");
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                errors.Add(ex.Message);
+            }
+        }
+
+        RefreshVpn();
+        VpnMessageText.Text = errors.Count == 0
+            ? Loc.T($"تمت إضافة {imported} سيرفر", $"{imported} server(s) added")
+            : Loc.T($"تمت إضافة {imported} وفشل {errors.Count}: {errors[0]}", $"{imported} added, {errors.Count} failed: {errors[0]}");
+    }
+
+    private static List<(string Name, string Text)> ReadVpnFiles(string path)
+    {
+        const int maxBytes = 20_000;
+        var result = new List<(string, string)>();
+        if (!path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            if (new FileInfo(path).Length > maxBytes) throw new ArgumentException("الملف كبير جداً ليكون إعداد WireGuard");
+            result.Add((Path.GetFileName(path), File.ReadAllText(path)));
+            return result;
+        }
+
+        using var zip = ZipFile.OpenRead(path);
+        foreach (var entry in zip.Entries.Take(200))
+        {
+            if (!entry.FullName.EndsWith(".conf", StringComparison.OrdinalIgnoreCase) || entry.Length > maxBytes) continue;
+            using var reader = new StreamReader(entry.Open());
+            result.Add((Path.GetFileName(entry.FullName), reader.ReadToEnd()));
+        }
+        if (result.Count == 0) throw new ArgumentException("لا يوجد ملف .conf داخل الـzip");
+        return result;
     }
 
     private void LangBtn_Click(object sender, RoutedEventArgs e)
@@ -277,7 +473,9 @@ public partial class MainWindow : Window
         HomeStatPing.Text = _lastLatency is { } latency
             ? $"Ping {latency.AvgPingMs:F0} ms • {latency.PacketLossPct:F0}%"
             : Loc.T("لا يوجد فحص بعد", "No network test yet");
-        HomeStatVpn.Text = Loc.T("VPN: غير متصل", "VPN: not connected");
+        HomeStatVpn.Text = _vpn.Phase == VpnPhase.Connected
+            ? Loc.T("VPN: محمي", "VPN: protected")
+            : Loc.T("VPN: غير متصل", "VPN: not connected");
     }
 
     private async void RunNetTestBtn_Click(object sender, RoutedEventArgs e)
@@ -333,6 +531,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _uiTimer.Stop();
+        _vpn.Dispose();
         _downloads.Dispose(); // pauses running downloads and writes their final checkpoint
         _downloadEngine.Dispose();
         _networkOptimizer.Dispose();

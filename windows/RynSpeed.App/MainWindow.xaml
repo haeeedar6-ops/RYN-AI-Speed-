@@ -285,12 +285,33 @@
                 </Grid>
             </TabItem>
 
-            <TabItem Header="🛡 حماية VPN (WireGuard)">
-                <StackPanel Margin="16" Background="{StaticResource RynBackgroundBrush}">
-                    <TextBlock Text="محرك WireGuard + Kill Switch (WFP)" FontSize="18" FontWeight="Bold" Foreground="{StaticResource RynEmeraldBrush}" Margin="0,0,0,10" />
-                    <TextBlock x:Name="VpnStateText" Text="الحالة: غير متصل — أضف ملف إعداد سيرفر WireGuard موثّق للاتصال الفعلي." Foreground="{StaticResource RynTextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                    <TextBlock Text="الحمايات المفعّلة: منع تسرب DNS (SMHNR) + توجيه IPv6 الكامل (::/0) + تقييم السيرفرات الموزون." Foreground="{StaticResource RynTextMutedBrush}" TextWrapping="Wrap" />
-                </StackPanel>
+            <TabItem Header="vpn">
+                <Grid Margin="16" Background="{StaticResource RynBackgroundBrush}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Background="{StaticResource RynSurfaceBrush}" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="16" Padding="18">
+                        <StackPanel>
+                            <TextBlock x:Name="VpnTitleText" FontSize="26" FontWeight="Bold" />
+                            <TextBlock x:Name="VpnSubText" Foreground="{StaticResource RynTextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <TextBlock x:Name="VpnWarnText" Foreground="#F59E0B" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <WrapPanel Grid.Row="1" Margin="0,12,0,0">
+                        <Button x:Name="VpnQuickBtn" Background="{StaticResource RynEmeraldBrush}" Foreground="#041C14" FontWeight="Bold" Padding="18,8" Margin="0,0,6,0" BorderThickness="0" Click="VpnQuickBtn_Click" />
+                        <Button x:Name="VpnConnectBtn" Style="{StaticResource ToolButton}" Click="VpnConnectBtn_Click" />
+                        <Button x:Name="VpnDisconnectBtn" Style="{StaticResource ToolButton}" Click="VpnDisconnectBtn_Click" />
+                        <Button x:Name="VpnImportBtn" Style="{StaticResource ToolButton}" Click="VpnImportBtn_Click" />
+                        <Button x:Name="VpnDeleteBtn" Style="{StaticResource ToolButton}" Click="VpnDeleteBtn_Click" />
+                    </WrapPanel>
+                    <TextBlock x:Name="VpnMessageText" Grid.Row="2" Foreground="#F59E0B" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <ListBox x:Name="VpnServersList" Grid.Row="3" Margin="0,10,0,0" Background="{StaticResource RynSurfaceBrush}" Foreground="{StaticResource RynTextPrimaryBrush}" BorderBrush="#1F2937" />
+                    <TextBlock x:Name="VpnHelpText" Grid.Row="4" Foreground="{StaticResource RynTextMutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                </Grid>
             </TabItem>
 
             <TabItem Header="🤖 مساعد RYN الذكي">
